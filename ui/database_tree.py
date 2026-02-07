@@ -189,7 +189,8 @@ class DatabaseTree:
                     dpg.add_selectable(
                         label=f"    {coll_name}",
                         default_value=is_sel,
-                        callback=lambda s, a, u=(db_name, coll_name): self._on_collection_click(u[0], u[1]),
+                        user_data=(db_name, coll_name),
+                        callback=lambda s, a, u: self._on_collection_click(u[0], u[1]),
                     )
     
     def _on_collection_click(self, db_name: str, coll_name: str):

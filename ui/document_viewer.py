@@ -64,23 +64,7 @@ class DocumentViewer:
                 reorderable=True,
                 callback=self._on_tab_change
             ) as self._tab_bar_id:
-                # Welcome tab
-                with dpg.tab(label="Welcome", tag="welcome_tab"):
-                    with dpg.child_window(autosize_x=True, autosize_y=True, border=False):
-                        dpg.add_spacer(height=50)
-                        dpg.add_text("Welcome to MongoDB Explorer", color=(200, 200, 200, 255))
-                        dpg.add_spacer(height=20)
-                        dpg.add_text("Select a collection from the tree to view documents", color=(128, 128, 135, 255))
-                        dpg.add_spacer(height=30)
-                        dpg.add_text("Quick Actions:", color=(200, 200, 200, 255))
-                        dpg.add_spacer(height=10)
-                        with dpg.group(horizontal=True):
-                            dpg.add_spacer(width=20)
-                            dpg.add_button(label="New Connection (Ctrl+N)", width=200)
-                        dpg.add_spacer(height=5)
-                        with dpg.group(horizontal=True):
-                            dpg.add_spacer(width=20)
-                            dpg.add_button(label="Open Query Console (F2)", width=200)
+                pass  # Tabs are created dynamically via open_collection()
         
         return self._window_id
     
@@ -126,7 +110,6 @@ class DocumentViewer:
             parent=self._tab_bar_id,
             tag=tab_tag,
             closable=True,
-            on_close=lambda: self._close_tab(tab_key)
         ) as tab_id:
             self._open_tabs[tab_key] = tab_id
             
@@ -318,13 +301,13 @@ class DocumentViewer:
             dpg.add_spacer(width=-1)
             
             dpg.add_button(
-                label="◀◀",
+                label="<<",
                 tag=f"first_page_{tab_key}",
                 width=35,
                 callback=lambda: self._go_to_page(tab_key, 0)
             )
             dpg.add_button(
-                label="◀",
+                label="<",
                 tag=f"prev_page_{tab_key}",
                 width=35,
                 callback=lambda: self._go_to_page(tab_key, self._tab_state[tab_key]["page"] - 1)
@@ -344,13 +327,13 @@ class DocumentViewer:
             dpg.add_spacer(width=10)
             
             dpg.add_button(
-                label="▶",
+                label=">",
                 tag=f"next_page_{tab_key}",
                 width=35,
                 callback=lambda: self._go_to_page(tab_key, self._tab_state[tab_key]["page"] + 1)
             )
             dpg.add_button(
-                label="▶▶",
+                label=">>",
                 tag=f"last_page_{tab_key}",
                 width=35,
                 callback=lambda: self._go_to_last_page(tab_key)
@@ -441,10 +424,13 @@ class DocumentViewer:
         fields = ["_id"] + sorted(all_fields)
         
         # Recreate table with dynamic columns
-        parent = f"table_view_{tab_key}"
-        with dpg.table(
+        parent_tag = f"table_view_{tab_key}"
+        if not dpg.does_item_exist(parent_tag):
+            return  # Tab was closed before async callback arrived
+
+        table_id = dpg.add_table(
             tag=table_tag,
-            parent=parent,
+            parent=parent_tag,
             header_row=True,
             resizable=True,
             reorderable=True,
@@ -461,9 +447,11 @@ class DocumentViewer:
             freeze_columns=2,
             policy=dpg.mvTable_SizingStretchProp,
             callback=lambda s, a: self._on_table_sort(tab_key, a)
-        ):
+        )
+        dpg.push_container_stack(table_id)
+        try:
             # Checkbox column
-            dpg.add_table_column(label="☐", width_fixed=True, init_width_or_weight=30, no_sort=True)
+            dpg.add_table_column(label="", width_fixed=True, init_width_or_weight=30, no_sort=True)
             
             # Field columns
             for field in fields:
@@ -520,6 +508,8 @@ class DocumentViewer:
                         )
                         with dpg.tooltip(del_btn):
                             dpg.add_text("Delete document")
+        finally:
+            dpg.pop_container_stack()
     
     def _update_pagination(self, tab_key: str):
         """Update pagination controls."""
@@ -568,7 +558,16 @@ class DocumentViewer:
     
     def _on_tab_change(self, sender, app_data):
         """Handle tab change."""
-        # app_data is the tab that was switched to
+        # Clean up state for tabs that were closed by DPG
+        closed = [k for k, tid in self._open_tabs.items()
+                  if not dpg.does_item_exist(f"tab_{k}")]
+        for k in closed:
+            self._open_tabs.pop(k, None)
+            self._tab_state.pop(k, None)
+            if self._current_tab == k:
+                self._current_tab = None
+
+        # Track which tab is now active
         for tab_key, tab_id in self._open_tabs.items():
             if tab_id == app_data:
                 self._current_tab = tab_key

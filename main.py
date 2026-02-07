@@ -688,6 +688,8 @@ class MongoExplorer:
             if dpg.does_item_exist(tag):
                 dpg.delete_item(tag, children_only=True)
 
+        self.document_viewer = None
+
         # Show the hint again on documents tab
         if dpg.does_item_exist("select_collection_hint"):
             dpg.configure_item("select_collection_hint", show=True)
@@ -730,19 +732,25 @@ class MongoExplorer:
         if dpg.does_item_exist("select_collection_hint"):
             dpg.configure_item("select_collection_hint", show=False)
 
-        # Build document viewer
+        # Create document viewer once, reuse for additional collections
         container = "document_viewer_container"
-        if dpg.does_item_exist(container):
-            dpg.delete_item(container, children_only=True)
-            dpg.configure_item(container, show=True)
+        if self.document_viewer is None:
+            if dpg.does_item_exist(container):
+                dpg.delete_item(container, children_only=True)
+                dpg.configure_item(container, show=True)
 
-        self.document_viewer = DocumentViewer(
-            client=self._active_client,
-            on_document_change=lambda: (
-                self.database_tree.refresh() if self.database_tree else None
-            ),
-        )
-        self.document_viewer.create(parent=container)
+            self.document_viewer = DocumentViewer(
+                client=self._active_client,
+                on_document_change=lambda: (
+                    self.database_tree.refresh() if self.database_tree else None
+                ),
+            )
+            self.document_viewer.create(parent=container)
+        else:
+            if dpg.does_item_exist(container):
+                dpg.configure_item(container, show=True)
+
+        # Open (or switch to) collection tab
         self.document_viewer.load_collection(database, collection)
 
         # Switch to Documents tab
