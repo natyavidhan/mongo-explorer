@@ -28,7 +28,7 @@ class StatusBar:
             with dpg.group(horizontal=True):
                 # Connection indicator
                 with dpg.group(horizontal=True):
-                    dpg.add_text("●", tag="status_connection_indicator", color=(128, 128, 128, 255))
+                    dpg.add_text("*", tag="status_connection_indicator", color=(128, 128, 128, 255))
                     dpg.add_text("Disconnected", tag="status_connection_text")
                 
                 dpg.add_text(" | ")

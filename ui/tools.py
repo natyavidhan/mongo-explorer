@@ -499,7 +499,10 @@ class SchemaAnalyzer:
         )
     
     def _display_schema(self, schema: Dict[str, Any], tag: str):
-        """Display schema analysis results."""
+        """Display schema analysis results.
+        
+        schema is a flat dict: {field_path: {types: {type: count}, count: int, samples: [...], percentage: float}}
+        """
         container = f"{tag}_results"
         
         if not dpg.does_item_exist(container):
@@ -507,10 +510,12 @@ class SchemaAnalyzer:
         
         dpg.delete_item(container, children_only=True)
         
-        sample_count = schema.get("sample_count", 0)
-        fields = schema.get("fields", {})
+        if not schema:
+            dpg.add_text("No schema data found", parent=container, color=(128, 128, 135, 255))
+            return
         
-        dpg.add_text(f"Analyzed {sample_count} documents", parent=container, color=(128, 128, 135, 255))
+        num_fields = len(schema)
+        dpg.add_text(f"Found {num_fields} field(s)", parent=container, color=(128, 128, 135, 255))
         dpg.add_separator(parent=container)
         dpg.add_spacer(parent=container, height=10)
         
@@ -527,33 +532,28 @@ class SchemaAnalyzer:
         ):
             dpg.add_table_column(label="Field", width_fixed=True, init_width_or_weight=200)
             dpg.add_table_column(label="Types", width_fixed=True, init_width_or_weight=150)
-            dpg.add_table_column(label="Occurrence", width_fixed=True, init_width_or_weight=80)
-            dpg.add_table_column(label="Unique", width_fixed=True, init_width_or_weight=80)
+            dpg.add_table_column(label="Occurrence %", width_fixed=True, init_width_or_weight=100)
             dpg.add_table_column(label="Sample Values")
             
-            for field_name, field_info in sorted(fields.items()):
+            for field_name, field_info in sorted(schema.items()):
                 with dpg.table_row():
                     # Field name
                     dpg.add_text(field_name)
                     
-                    # Types
-                    types = field_info.get("types", [])
-                    types_str = ", ".join(types[:3])
-                    if len(types) > 3:
-                        types_str += f" (+{len(types) - 3})"
+                    # Types (dict of type_name -> count)
+                    types_dict = field_info.get("types", {})
+                    type_names = list(types_dict.keys())
+                    types_str = ", ".join(type_names[:3])
+                    if len(type_names) > 3:
+                        types_str += f" (+{len(type_names) - 3})"
                     dpg.add_text(types_str)
                     
                     # Occurrence percentage
-                    occurrence = field_info.get("occurrence", 0)
-                    percentage = (occurrence / sample_count * 100) if sample_count > 0 else 0
+                    percentage = field_info.get("percentage", 0)
                     dpg.add_text(f"{percentage:.1f}%")
                     
-                    # Unique count
-                    unique = field_info.get("unique_count", 0)
-                    dpg.add_text(str(unique))
-                    
                     # Sample values
-                    samples = field_info.get("sample_values", [])
+                    samples = field_info.get("samples", [])
                     sample_str = ", ".join([str(s)[:20] for s in samples[:3]])
                     dpg.add_text(sample_str, color=(128, 128, 135, 255))
 

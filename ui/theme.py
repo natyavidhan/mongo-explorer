@@ -359,8 +359,7 @@ class ThemeManager:
     
     def _create_fonts(self):
         """Create font registry with fonts."""
-        # DearPyGui uses the default font if no custom fonts are loaded
-        # For now, we'll use the built-in font with scaling
+        # Using ASCII-only labels — no custom font loading needed.
         pass
     
     def _create_button_themes(self):

@@ -50,7 +50,7 @@ class DatabaseTree:
                 dpg.add_spacer(width=-1)
                 
                 refresh_btn = dpg.add_button(
-                    label="↻",
+                    label="R",
                     width=25,
                     callback=self.refresh
                 )
@@ -96,7 +96,7 @@ class DatabaseTree:
         return self._window_id
     
     def refresh(self):
-        """Refresh the database list."""
+        """Refresh the database list, including all collections."""
         if self._loading or not self.client.is_connected:
             return
         
@@ -107,7 +107,15 @@ class DatabaseTree:
             dpg.configure_item("db_tree_loading", show=True)
         
         def do_refresh():
-            return self.client.list_databases()
+            """Fetch all databases and their collections in one go."""
+            databases = self.client.list_databases()
+            # Eagerly fetch collections for each database
+            for db in databases:
+                try:
+                    db["_collections"] = self.client.list_collections(db["name"])
+                except Exception:
+                    db["_collections"] = []
+            return databases
         
         def on_success(databases):
             self._databases = databases
@@ -129,19 +137,20 @@ class DatabaseTree:
         )
     
     def _render_tree(self, filter_text: str = ""):
-        """Render the database tree."""
+        """Render the complete database tree synchronously."""
         container = self._tree_container_id
         
-        # Clear existing items except loading indicator
+        # Clear existing items except loading indicator and empty text
         for child in dpg.get_item_children(container, 1) or []:
-            if dpg.get_item_alias(child) not in ["db_tree_loading", "db_tree_empty"]:
+            alias = dpg.get_item_alias(child) or ""
+            if alias not in ("db_tree_loading", "db_tree_empty"):
                 dpg.delete_item(child)
         
         # Filter databases
         filtered = self._databases
         if filter_text:
-            filter_lower = filter_text.lower()
-            filtered = [db for db in self._databases if filter_lower in db["name"].lower()]
+            fl = filter_text.lower()
+            filtered = [db for db in self._databases if fl in db["name"].lower()]
         
         # Hide/show empty message
         if dpg.does_item_exist("db_tree_empty"):
@@ -150,194 +159,38 @@ class DatabaseTree:
         if not filtered:
             return
         
-        # Render each database
+        # Render each database with its collections inline
         for db in filtered:
             self._render_database_node(db, container)
     
-    def _render_database_node(self, db: dict, parent: int):
-        """Render a database node with its collections."""
+    def _render_database_node(self, db: dict, parent):
+        """Render a database node with all collections already loaded."""
         db_name = db["name"]
-        tag = f"db_node_{db_name}"
+        collections = db.get("_collections", [])
         is_expanded = db_name in self._expanded_databases
-        is_selected = db_name == self._selected_database
         
-        # Database tree node
-        with dpg.tree_node(
-            label=f"📁 {db_name}",
-            tag=tag,
+        with dpg.collapsing_header(
+            label=f"  {db_name}  ({len(collections)})",
             parent=parent,
             default_open=is_expanded,
-            selectable=True,
-            selected=is_selected and self._selected_collection is None,
-            callback=lambda s, a, u: self._on_database_click(u),
-            user_data=db_name
-        ) as node:
-            # Track expansion state
-            with dpg.item_handler_registry() as handler:
-                dpg.add_item_toggled_open_handler(
-                    callback=lambda s, a, u: self._on_database_toggle(u, a),
-                    user_data=db_name
-                )
-            dpg.bind_item_handler_registry(node, handler)
-            
-            # Context menu
-            with dpg.popup(node, mousebutton=dpg.mvMouseButton_Right):
-                dpg.add_menu_item(
-                    label="Create Collection",
-                    callback=lambda: self._show_create_collection_dialog(db_name)
-                )
-                dpg.add_separator()
-                dpg.add_menu_item(
-                    label="Refresh",
-                    callback=lambda: self._refresh_database(db_name)
-                )
-                dpg.add_separator()
-                dpg.add_menu_item(
-                    label="Drop Database",
-                    callback=lambda: self._confirm_drop_database(db_name)
-                )
-            
-            # Show stats in tooltip
-            with dpg.tooltip(node):
-                dpg.add_text(f"Database: {db_name}")
-                dpg.add_text(f"Collections: {db['collections']}")
-                size_mb = db['sizeOnDisk'] / (1024 * 1024)
-                dpg.add_text(f"Size: {size_mb:.2f} MB")
-            
-            # Placeholder for collections (loaded when expanded)
-            if is_expanded:
-                self._load_collections(db_name, node)
-            else:
-                # Add dummy child to show expand arrow
-                dpg.add_text("Loading...", parent=node, tag=f"db_placeholder_{db_name}")
-    
-    def _on_database_toggle(self, db_name: str, is_open: bool):
-        """Handle database node toggle."""
-        if is_open:
-            self._expanded_databases.add(db_name)
-            # Load collections
-            tag = f"db_node_{db_name}"
-            if dpg.does_item_exist(tag):
-                self._load_collections(db_name, dpg.get_item_info(tag)["id"])
-        else:
-            self._expanded_databases.discard(db_name)
-    
-    def _on_database_click(self, db_name: str):
-        """Handle database selection."""
-        self._selected_database = db_name
-        self._selected_collection = None
-        self.on_database_select(db_name)
-    
-    def _load_collections(self, db_name: str, parent_node: int):
-        """Load collections for a database."""
-        # Remove placeholder
-        placeholder_tag = f"db_placeholder_{db_name}"
-        if dpg.does_item_exist(placeholder_tag):
-            dpg.delete_item(placeholder_tag)
-        
-        # Remove existing collection nodes
-        for child in dpg.get_item_children(parent_node, 1) or []:
-            alias = dpg.get_item_alias(child)
-            if alias and alias.startswith(f"coll_node_{db_name}_"):
-                dpg.delete_item(child)
-        
-        def do_load():
-            return self.client.list_collections(db_name)
-        
-        def on_success(collections):
+        ):
             if not collections:
                 dpg.add_text(
-                    "No collections",
-                    parent=parent_node,
-                    tag=f"db_no_colls_{db_name}",
-                    color=(128, 128, 135, 255)
+                    "  No collections",
+                    color=(128, 128, 135, 255),
                 )
-                return
-            
-            for coll in collections:
-                self._render_collection_node(db_name, coll, parent_node)
-        
-        def on_error(error):
-            dpg.add_text(
-                f"Error loading collections",
-                parent=parent_node,
-                color=(220, 60, 60, 255)
-            )
-        
-        get_task_executor().submit(
-            do_load,
-            on_success=on_success,
-            on_error=on_error
-        )
-    
-    def _render_collection_node(self, db_name: str, coll: dict, parent: int):
-        """Render a collection node."""
-        coll_name = coll["name"]
-        tag = f"coll_node_{db_name}_{coll_name}"
-        is_selected = (
-            db_name == self._selected_database and 
-            coll_name == self._selected_collection
-        )
-        
-        # Icon based on type
-        icon = "📄" if coll["type"] == "collection" else "👁️"
-        if coll.get("capped"):
-            icon = "🔒"
-        
-        # Collection item
-        with dpg.tree_node(
-            label=f"{icon} {coll_name}",
-            tag=tag,
-            parent=parent,
-            leaf=True,
-            selectable=True,
-            selected=is_selected,
-            callback=lambda s, a, u: self._on_collection_click(u[0], u[1]),
-            user_data=(db_name, coll_name)
-        ) as node:
-            # Context menu
-            with dpg.popup(node, mousebutton=dpg.mvMouseButton_Right):
-                dpg.add_menu_item(
-                    label="View Documents",
-                    callback=lambda: self._on_collection_click(db_name, coll_name)
-                )
-                dpg.add_menu_item(
-                    label="Insert Document",
-                    callback=lambda: self._show_insert_document_dialog(db_name, coll_name)
-                )
-                dpg.add_separator()
-                dpg.add_menu_item(
-                    label="Create Index",
-                    callback=lambda: self._show_create_index_dialog(db_name, coll_name)
-                )
-                dpg.add_menu_item(
-                    label="Analyze Schema",
-                    callback=lambda: self._analyze_schema(db_name, coll_name)
-                )
-                dpg.add_separator()
-                dpg.add_menu_item(
-                    label="Rename Collection",
-                    callback=lambda: self._show_rename_collection_dialog(db_name, coll_name)
-                )
-                dpg.add_menu_item(
-                    label="Clone Collection",
-                    callback=lambda: self._clone_collection(db_name, coll_name)
-                )
-                dpg.add_separator()
-                dpg.add_menu_item(
-                    label="Drop Collection",
-                    callback=lambda: self._confirm_drop_collection(db_name, coll_name)
-                )
-            
-            # Tooltip with stats
-            with dpg.tooltip(node):
-                dpg.add_text(f"Collection: {coll_name}")
-                dpg.add_text(f"Documents: {coll['count']:,}")
-                size_kb = coll['size'] / 1024
-                dpg.add_text(f"Size: {size_kb:.2f} KB")
-                dpg.add_text(f"Indexes: {coll['indexes']}")
-                if coll.get("capped"):
-                    dpg.add_text("Type: Capped Collection")
+            else:
+                for coll in collections:
+                    coll_name = coll["name"]
+                    is_sel = (
+                        db_name == self._selected_database
+                        and coll_name == self._selected_collection
+                    )
+                    dpg.add_selectable(
+                        label=f"    {coll_name}",
+                        default_value=is_sel,
+                        callback=lambda s, a, u=(db_name, coll_name): self._on_collection_click(u[0], u[1]),
+                    )
     
     def _on_collection_click(self, db_name: str, coll_name: str):
         """Handle collection selection."""
@@ -345,15 +198,19 @@ class DatabaseTree:
         self._selected_collection = coll_name
         self.on_collection_select(db_name, coll_name)
     
+    def _on_database_click(self, db_name: str):
+        """Handle database selection."""
+        self._selected_database = db_name
+        self._selected_collection = None
+        self.on_database_select(db_name)
+    
     def _on_filter_change(self, sender, app_data):
         """Handle filter text change."""
         self._render_tree(app_data)
     
     def _refresh_database(self, db_name: str):
-        """Refresh a specific database's collections."""
-        tag = f"db_node_{db_name}"
-        if dpg.does_item_exist(tag):
-            self._load_collections(db_name, dpg.get_item_info(tag)["id"])
+        """Refresh by re-fetching everything."""
+        self.refresh()
     
     # ==================== Dialogs ====================
     

@@ -177,7 +177,7 @@ class ToastManager:
                 
                 # Close button
                 close_btn = dpg.add_button(
-                    label="×",
+                    label="X",
                     width=24,
                     height=24,
                     callback=lambda: self.dismiss(toast.id)

@@ -15,11 +15,11 @@ class MenuBar:
         """
         self.app = app
         self._menu_bar_id: Optional[int] = None
-        self._create()
+        self._menu_bar_id = None
     
-    def _create(self):
-        """Create the viewport menu bar."""
-        with dpg.viewport_menu_bar() as self._menu_bar_id:
+    def create(self, parent):
+        """Create the menu bar inside the given window."""
+        with dpg.menu_bar(parent=parent) as self._menu_bar_id:
             # ==================== File Menu ====================
             with dpg.menu(label="File"):
                 dpg.add_menu_item(

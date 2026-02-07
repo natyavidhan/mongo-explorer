@@ -412,7 +412,7 @@ class ImportExportManager:
                 batch = documents[i:i + batch_size]
                 
                 try:
-                    result = self.client.insert_documents(database, collection, batch, ordered=stop_on_error)
+                    result = self.client.insert_many_documents(database, collection, batch)
                     inserted += len(result)
                 except Exception as e:
                     if stop_on_error:

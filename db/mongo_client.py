@@ -393,14 +393,15 @@ class MongoClientWrapper:
         self,
         database: str,
         collection: str,
-        documents: list[dict]
+        documents: list[dict],
+        ordered: bool = True
     ) -> list[str]:
         """Insert multiple documents. Returns the inserted IDs."""
         if not self.is_connected:
             return []
         
         try:
-            result = self._client[database][collection].insert_many(documents)
+            result = self._client[database][collection].insert_many(documents, ordered=ordered)
             return [str(id) for id in result.inserted_ids]
         except Exception as e:
             self._last_error = str(e)

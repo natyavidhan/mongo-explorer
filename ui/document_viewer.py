@@ -179,7 +179,7 @@ class DocumentViewer:
             
             # Actions
             refresh_btn = dpg.add_button(
-                label="↻ Refresh",
+                label="Refresh",
                 callback=lambda: self._refresh_tab(tab_key)
             )
             with dpg.tooltip(refresh_btn):
@@ -504,7 +504,7 @@ class DocumentViewer:
                     # Actions
                     with dpg.group(horizontal=True):
                         edit_btn = dpg.add_button(
-                            label="✎",
+                            label="E",
                             width=25,
                             callback=lambda s, a, u: self._show_edit_document_dialog(u[0], u[1]),
                             user_data=(tab_key, doc)
@@ -513,7 +513,7 @@ class DocumentViewer:
                             dpg.add_text("Edit document")
                         
                         del_btn = dpg.add_button(
-                            label="×",
+                            label="X",
                             width=25,
                             callback=lambda s, a, u: self._confirm_delete_document(u[0], u[1]),
                             user_data=(tab_key, doc)

@@ -10,7 +10,7 @@ from models.connection import QueryHistoryItem, SavedQuery
 from ui.theme import get_theme_manager, SYNTAX_COLORS
 from ui.toast import toast_success, toast_error, toast_warning, toast_info
 from utils.threading_utils import get_task_executor
-from utils.json_helpers import doc_to_json, json_to_doc, validate_json
+from utils.json_helpers import doc_to_json, json_to_doc, validate_json, truncate_value
 
 
 class QueryConsole:
@@ -37,7 +37,7 @@ class QueryConsole:
         with dpg.child_window(
             parent=parent,
             autosize_x=True,
-            height=300,
+            autosize_y=True,
             border=True,
             tag="query_console_panel"
         ) as self._window_id:
@@ -671,20 +671,36 @@ class QueryConsole:
             dpg.add_text("No documents found", parent=container, color=(128, 128, 135, 255))
             return
         
-        # Display as JSON
+        # Display documents as expandable JSON
         for i, doc in enumerate(documents):
-            doc_id = str(doc.get("_id", f"doc_{i}"))
-            
-            with dpg.tree_node(label=f"Document {i + 1}: {doc_id[:30]}...", parent=container, default_open=i < 5):
+            # Build a meaningful preview label
+            preview_parts = []
+            for k, v in doc.items():
+                if k == "_id":
+                    continue
+                preview_parts.append(f"{k}: {truncate_value(v, 25)}")
+                if len(preview_parts) >= 3:
+                    break
+            preview = ", ".join(preview_parts) if preview_parts else str(doc.get("_id", ""))[:40]
+            label = f"Document {i + 1}:  {preview}"
+
+            with dpg.tree_node(
+                label=label,
+                parent=container,
+                default_open=(i < 3 and len(documents) <= 10),
+            ):
                 json_text = doc_to_json(doc, indent=2)
+                line_count = json_text.count('\n') + 1
+                text_height = max(80, min(400, line_count * 18 + 10))
                 dpg.add_input_text(
                     default_value=json_text,
                     multiline=True,
                     readonly=True,
                     width=-1,
-                    height=min(200, 20 + json_text.count('\n') * 15),
-                    tab_input=True
+                    height=text_height,
+                    tab_input=True,
                 )
+                dpg.add_spacer(height=4)
     
     def _display_message(self, message: str, execution_time: float):
         """Display a simple message in results."""

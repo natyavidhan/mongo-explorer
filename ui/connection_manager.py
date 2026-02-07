@@ -492,7 +492,7 @@ class ConnectionsPanel:
         regular = [c for c in filtered if not c.is_favorite]
         
         if favorites:
-            dpg.add_text("★ Favorites", parent=container, color=(230, 180, 30, 255))
+            dpg.add_text("* Favorites", parent=container, color=(230, 180, 30, 255))
             for conn in favorites:
                 self._render_connection_item(conn, container)
             dpg.add_spacer(parent=container, height=10)
@@ -509,7 +509,7 @@ class ConnectionsPanel:
         
         with dpg.group(horizontal=True, parent=parent, tag=tag):
             # Color indicator
-            dpg.add_text("●", color=(*connection.color, 255))
+            dpg.add_text("*", color=(*connection.color, 255))
             dpg.add_spacer(width=5)
             
             # Connection name (clickable)
@@ -527,7 +527,7 @@ class ConnectionsPanel:
             
             # Action buttons
             edit_btn = dpg.add_button(
-                label="✎",
+                label="E",
                 width=25,
                 callback=lambda s, a, u: self.on_edit(u),
                 user_data=connection
@@ -536,7 +536,7 @@ class ConnectionsPanel:
                 dpg.add_text("Edit connection")
             
             del_btn = dpg.add_button(
-                label="×",
+                label="X",
                 width=25,
                 callback=lambda s, a, u: self._confirm_delete(u),
                 user_data=connection
